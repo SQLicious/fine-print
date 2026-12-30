@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fine Print</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1d1b22);--ink:light-dark(#17151c,#f4f1f8);--soft:light-dark(#5d5866,#b9b2c4);--line:light-dark(#d9d5de,#403b49);--band:light-dark(#ffe53d,#3a2f5c);--pen:light-dark(#3a1fb8,#c3b4ff);--penink:light-dark(#fff,#1d1b22);--tint:light-dark(#f1eefb,#26222f)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans","Segoe UI",system-ui,sans-serif}
+.band{padding:28px max(4vw,16px)}.in{max-width:1200px;margin:auto}h1,h2,p{margin:0}h1{font:700 44px/1 Georgia,serif;letter-spacing:-.03em}h2{font-size:30px;line-height:1.1;letter-spacing:-.02em}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border-radius:6px}:focus-visible{outline:3px solid var(--pen);outline-offset:2px}[hidden]{display:none!important}.note{color:var(--soft);font-size:14px}
+header{background:var(--band)}header .in{display:flex;flex-wrap:wrap;gap:14px 32px;align-items:end;justify-content:space-between}label{display:grid;gap:4px;font-size:14px;font-weight:600}
+select{min-height:44px;max-width:min(420px,90vw);padding:0 12px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);font-size:16px}
+#ask{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:32px}form{display:flex;gap:8px}form input{flex:1;min-height:48px;padding:0 14px;border:2px solid var(--ink);border-radius:6px;background:var(--bg)}
+.go{background:var(--pen);color:var(--penink);border:0;padding:0 18px;font-weight:600}.row{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.row button{border:1px solid var(--line);background:none;padding:0 12px;font-size:15px}
+button[aria-pressed=true]{background:var(--ink)!important;color:var(--bg)}#ans{border-top:2px solid var(--ink);padding-top:18px;margin-top:24px}.big{font-size:26px;line-height:1.2;font-weight:600;margin:4px 0 10px}
+.warn{background:var(--band);padding:8px 12px;border-radius:6px;margin-top:10px}.flag{border:2px solid var(--ink);background:none;padding:0 14px;font-weight:600;margin-top:16px}
+#sheet{position:relative;border:1px solid var(--line);box-shadow:0 14px 34px #0002;background:#fff;min-height:200px}#sheet img,#sheet svg{display:block;width:100%}#sheet svg{position:absolute;inset:0;height:100%;mix-blend-mode:multiply}rect{fill:#ffe53d}
+.bar{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 84px;gap:14px;align-items:center;padding:7px 0}.bar i{display:block;height:30px;background:var(--pen);min-width:3px}.bar b{text-align:right;font-size:19px}
+ul{list-style:none;padding:0;margin:14px 0 0}li{border-top:1px solid var(--line);padding:12px 0}
+@media(max-width:760px){#ask{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:110px minmax(0,1fr) 70px;gap:8px;font-size:14px}}
+</style></head><body>
+<header class="band"><div class="in"><div><h1>Fine Print</h1><p style="margin-top:8px">Ask what you agreed to. See the exact words.</p></div><label for="card">Agreement<select id="card"></select></label></div></header>
+<section class="band"><div class="in" id="ask"><div><form id="f"><input id="q" maxlength="300" aria-label="Ask about this agreement" placeholder="What happens if I pay late?" autocomplete="off"><button class="go">Ask</button></form><div class="row" id="qs"></div><div id="ans" aria-live="polite"><p class="note">Pick a question or type your own.</p></div></div>
+<div><div class="row" style="margin-top:0" id="pg"></div><div id="sheet"></div><p class="note" style="margin-top:10px">Public agreements from the CFPB database. For learning only, not financial advice.</p></div></div></section>
+<section class="band" style="background:var(--tint)"><div class="in"><h2>Compare the cards</h2><div class="row" id="ms"></div><div id="bars"></div><p class="note" id="say" style="margin-top:12px"></p></div></section>
+<section class="band"><div class="in"><h2>Reviewer queue</h2><ul id="items"></ul></div></section>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const Q=['What does paying late cost?','What if I miss payments?','Can I use it abroad for free?','What if I take out cash?','Do my rewards expire?','Can I sue them?'];
+const M={late_fee:['Late fee','$',''],purchase_apr:['Purchase rate','','%'],penalty_apr:['Penalty rate','','%'],foreign_fee:['Foreign fee','','%'],cash_advance_fee:['Cash advance','','%'],annual_fee:['Annual fee','$','']};
+let cards=[],card,page=0,res=null,asked='',m='late_fee',turn=0;
+const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof j.detail=='string'?j.detail:'Something went wrong. Try again.');return j};
+function sheet(){
+ $('pg').innerHTML=card.pages.map(p=>`<button data-p="${p}" aria-pressed="${p==page}">${p+1}</button>`).join('');
+ const img=new Image();img.alt='Page '+(page+1)+' of the agreement';const mine=res?.found?(res.boxes||[]).filter(b=>b[0]==page):[];
+ img.onload=()=>{const w=img.naturalWidth,h=img.naturalHeight,pad=h/500;$('sheet').replaceChildren(img);
+  if(mine.length)$('sheet').insertAdjacentHTML('beforeend',`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${mine.map(b=>`<rect x="${+b[1]-pad}" y="${+b[2]-pad}" width="${b[3]-b[1]+2*pad}" height="${b[4]-b[2]+2*pad}"/>`).join('')}</svg>`)};
+ img.onerror=()=>{$('sheet').textContent='This page image could not be loaded.'};img.src=`/api/page/${encodeURIComponent(card.doc_id)}/${page}`}
+async function ask(q){asked=q;$('q').value=q;const t=++turn;$('ans').innerHTML='<p class="big">Reading the agreement…</p>';
+ try{const r=await api('/api/ask',{doc_id:card.doc_id,question:q});if(t!=turn)return;res=r;
+  $('ans').innerHTML=r.found?`<p class="note">${esc(card.card)}, page ${r.page+1}</p><p class="big">${esc(r.answer)}</p>${r.verified?'<p>The highlighted words are copied from the agreement.</p>':'<p class="warn">I could not match this to exact words. Read the highlighted clause yourself.</p>'}<button class="flag" id="flag">This looks wrong</button>`:`<p class="big">${esc(r.answer)}</p><p>No clause covers "${esc(q)}", so there is no answer to give.</p>`;
+  if(r.found)page=r.page;sheet()}catch(e){if(t==turn)$('ans').innerHTML=`<p class="warn">${esc(e.message)}</p>`}}
+function bars(){$('ms').innerHTML=Object.keys(M).map(k=>`<button data-m="${k}" aria-pressed="${k==m}">${M[k][0]}</button>`).join('');
+ const v=cards.map(c=>[c.card,c.terms[m]]).filter(x=>x[1]&&x[1].value!=null&&x[1].verified).sort((a,b)=>b[1].value-a[1].value),mx=Math.max(...v.map(x=>x[1].value),1);
+ $('bars').innerHTML=v.map(x=>`<div class="bar"><span>${esc(x[0])}</span><i style="width:${x[1].value/mx*100}%"></i><b>${M[m][1]}${x[1].value}${M[m][2]}</b></div>`).join('');
+ const n=cards.length-v.length;$('say').textContent=n?`${n} of ${cards.length} agreements left out: the term was missing or could not be verified.`:''}
+async function flags(){const f=await api('/api/flags');$('items').innerHTML=f.map(x=>`<li><b>${esc(x.question)}</b><br>${esc(x.answer)}<br><span class="note">${esc(x.doc_id)}</span></li>`).join('')||'<li class="note">Nothing flagged yet.</li>'}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.q)ask(d.q);else if(d.p){page=+d.p;sheet()}else if(d.m){m=d.m;bars()}
+ else if(b.id=='flag'){b.disabled=true;try{await api('/api/flags',{doc_id:card.doc_id,question:asked,answer:res.answer,clause_id:res.clause_id});b.textContent='Sent to reviewer';flags()}catch(x){b.disabled=false;b.textContent='Not sent. Try again'}}});
+$('f').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(q.length>2)ask(q)});
+function choose(i){card=cards[i];page=card.pages[0]??0;res=null;turn++;$('ans').innerHTML='<p class="note">Pick a question or type your own.</p>';sheet()}
+$('card').addEventListener('change',e=>choose(+e.target.value));$('qs').innerHTML=Q.map(q=>`<button data-q="${q}">${q}</button>`).join('');
+(async()=>{try{cards=await api('/api/cards');if(!cards.length)throw Error('No agreements yet. Run notebook 01_build first.');$('card').innerHTML=cards.map((c,i)=>`<option value="${i}">${esc(c.issuer)}: ${esc(c.card)}</option>`).join('');choose(0);bars();flags()}catch(e){$('ans').innerHTML=`<p class="warn">${esc(e.message)}</p>`}})();
+</script></body></html>

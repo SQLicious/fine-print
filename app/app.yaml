@@ -1,0 +1,11 @@
+command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+env:
+  - name: WAREHOUSE_ID
+    valueFrom: sql-warehouse   # add a SQL warehouse resource with this key
+  - name: FINE_PRINT_SCHEMA
+    value: workspace.fine_print
+  - name: FINE_PRINT_MODEL
+    value: databricks-gpt-oss-120b
+  # Turn this on to keep flags in Lakebase instead of Delta:
+  # - name: LAKEBASE_ENDPOINT
+  #   value: projects/portfolio/branches/production/endpoints/primary
